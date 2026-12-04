@@ -1,8 +1,7 @@
 // Real-Chrome playtest: title -> set sail -> click-route jump -> survey -> rove -> relay refit ->
 // codex -> flare -> epoch end chronicle -> new voyage. Fails on any console error or off-host request.
-// Needs `node serve.ts --port 8093`. Usage: PW=<playwright-core> node tools/playtest.mjs
-const pw = await import(process.env.PW || 'playwright-core');
-const chromium = pw.chromium || pw.default.chromium;
+// Needs `node serve.ts --port 8093`. Usage (playwright-core in node_modules): node tools/playtest.mjs
+import { chromium } from 'playwright-core';
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--disable-gpu'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [], offhost = [];

@@ -1,8 +1,7 @@
 // Renders the 4 screenshot scenes in real Chrome via playwright-core and saves JPEGs < 256 KiB.
-// Needs `node serve.ts --port 8093` running. Usage: PW=<path to playwright-core> node tools/shoot.mjs [outdir] [seed]
+// Needs `node serve.ts --port 8093` running. Usage (playwright-core in node_modules): node tools/shoot.mjs [outdir] [seed]
 import { statSync } from 'node:fs';
-const pw = await import(process.env.PW || 'playwright-core');
-const chromium = pw.chromium || pw.default.chromium;
+import { chromium } from 'playwright-core';
 const out = process.argv[2] || 'screenshots';
 const seed = process.argv[3] || '7';
 const scenes = [['1-cover', 'cover'], ['2-crisis', 'crisis'], ['3-codex', 'codex'], ['4-chronicle', 'chronicle']];
