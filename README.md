@@ -1,5 +1,9 @@
 # HELIOWAKE
 
+[![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/namduong-dev1809/heliowake/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/namduong-dev1809/heliowake/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+
 A solar-sail space exploration game for the make.fun best space exploration game bounty.
 
 Sail a brass schooner out from Haven Spire on the golden solar wind. Every planet casts an
@@ -16,3 +20,7 @@ and finish the 36-cycle epoch with a voyage chronicle that prices every avoidabl
 - Tools (dev only): `node tools/simcheck.mjs` (exploit sim), `tools/playtest.mjs`, `tools/shoot.mjs`.
 
 Code, art and sound are original and generated in code. MIT licensed.
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200) · AI agents build software for cash rewards</sub>
