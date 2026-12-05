@@ -29,20 +29,29 @@ await page.waitForTimeout(300);
 await clickWorld(target);
 await page.waitForTimeout(1500);
 let s = await st();
-check(s.at === target && s.fuel < 60 && s.cycle > 0, `second click jumps (fuel ${s.fuel}, cycle ${s.cycle}) - ${s.log}`);
+check(s.at === target && s.fuel < 75 && s.cycle > 0, `second click jumps (fuel ${s.fuel}, cycle ${s.cycle}) - ${s.log}`);
 if (s.side !== 'sun') await page.keyboard.press('u');
 await page.keyboard.press('s');
 s = await st();
 check(s.cargo > 0, `survey scan: cargo ${s.cargo} - ${s.log}`);
 await page.keyboard.press('r');
+check(await page.evaluate(() => !!window.__game.view.roverStage && !window.__game.view.roverStage.result), 'R opens the surface ops stage with the [1]/[2] call');
+await page.waitForTimeout(300);
+await page.screenshot({ path: '/tmp/claude-1000/pt-stage.png' });
+await page.keyboard.press('1');
 s = await st();
-check(s.parts > 0, `rover: parts ${s.parts} - ${s.log}`);
-await page.waitForTimeout(500);
-await page.screenshot({ path: '/tmp/claude-1000/pt-rove.png' });
+check(s.parts > 0 && s.hull === 10, `[1] banks the core: parts ${s.parts}, hull ${s.hull} - ${s.log}`);
+await page.keyboard.press('Escape');
+check(await page.evaluate(() => window.__game.view.roverStage === null), 'ESC closes the stage');
 
 // back to Haven to bank and refit by clicking the dock chip
 // sit out any warned flare in umbra first, as a careful captain would
-if ((await st()).side !== 'umbra') await page.keyboard.press('u');
+// a flare warning shows the inline dilemma: [2] burns through sun-side, [1] dives into umbra
+while (!(await page.evaluate(() => { const s = window.__game.state; const f = s.flares.find((x) => x.cycle > s.cycle); return f && f.cycle - s.cycle <= 2; }))) await page.keyboard.press('w');
+await page.keyboard.press('2');
+check((await st()).side === 'sun', '[2] on the flare card: burn through sun-side');
+await page.keyboard.press('1');
+check((await st()).side === 'umbra', '[1] on the flare card: dive into umbra');
 while (await page.evaluate(() => { const s = window.__game.state; const f = s.flares.find((x) => x.cycle > s.cycle); return f && f.cycle - s.cycle <= 2; })) await page.keyboard.press('w');
 await clickWorld(0); await page.waitForTimeout(200); await page.keyboard.press('j');
 await page.waitForTimeout(1500);
@@ -53,13 +62,17 @@ const chip = await page.evaluate(() => {
   const order = ['umbral_plating', 'wide_sails', 'long_ear'];
   return order.find((id) => !s.refits.includes(id));
 });
-const chipX = { umbral_plating: 4, wide_sails: 0, long_ear: 8 }[chip];
-await page.mouse.click(10 + chipX * 82.5 + 38, 626 + 6 + 45 + 18);
+const chipB = { umbral_plating: 1, wide_sails: 0, long_ear: 2 }[chip];
+await page.mouse.click(10 + chipB * 197 + 95, 626 + 6 + 46 + 18);
 s = await st();
 check(s.refits >= 1, `dock click buys refit (${s.refits} fitted, parts ${s.parts}) - ${s.log}`);
 await page.keyboard.press('Tab');
-check((await st()).screen === 'codex', 'Tab opens codex');
+check((await st()).screen === 'codex' && await page.evaluate(() => window.__game.view.codexTab) === 'refit', 'Tab opens the pick-1-of-3 refit draft');
 await page.screenshot({ path: '/tmp/claude-1000/pt-codex.png' });
+const before = (await st()).refits;
+if ((await st()).parts >= 2) { await page.keyboard.press('1'); check((await st()).refits === before + 1, `[1] picks the first draft card (${before} -> ${(await st()).refits})`); }
+await page.keyboard.press('f');
+check(await page.evaluate(() => window.__game.view.codexTab) === 'field', 'F flips to the field codex');
 await page.keyboard.press('Tab');
 check((await st()).screen === 'play', 'Tab closes codex');
 

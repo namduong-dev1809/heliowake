@@ -55,7 +55,8 @@ export const inUmbra = (p, worlds, cycle) => umbraOwner(p, worlds, cycle) !== nu
 export function anchorPos(w, side, cycle) {
   const c = worldPos(w, cycle);
   const d = sunDir(c);
-  const off = side === 'umbra' ? w.radius + 16 : -(w.radius + 18);
+  // clear of the hero-scale schooner's hull: 26px behind the night limb, 40px sunward of the day limb
+  const off = side === 'umbra' ? w.radius + 26 : -(w.radius + 40);
   return { x: c.x + d.x * off, y: c.y + d.y * off };
 }
 
@@ -99,7 +100,7 @@ export function planRoute(state, toId) {
   for (let i = 0; i <= N; i++) pts.push(bezier(from, ctrl, to, i / N));
   let len = 0, raw = 0, sunlitLen = 0;
   const tailwind = state.has('wide_sails') ? 0.4 : RULES.tailwind;
-  const headwind = state.has('tacking_vanes') ? 1.0 : RULES.headwind;
+  const headwind = state.has('tacking_vanes') ? 1.0 : RULES.headwind + (state.trade ? state.trade('headwind') : 0);
   for (let i = 1; i <= N; i++) {
     const a = pts[i - 1], b = pts[i];
     const seg = Math.hypot(b.x - a.x, b.y - a.y);
@@ -114,6 +115,7 @@ export function planRoute(state, toId) {
     }
     raw += seg * RULES.fuelPerPx * f;
   }
+  raw *= jumpFuelMult(state);
   const slingDisc = sling ? Math.min(RULES.slingMax, 0.33 + (state.has('grav_keel') ? 0.12 : 0)) : 0;
   const fuel = Math.max(1, Math.round(raw * (1 - slingDisc)));
   const noSling = Math.max(1, Math.round(raw));
@@ -121,6 +123,11 @@ export function planRoute(state, toId) {
   const cycles = Math.max(1, Math.ceil(len / (RULES.pxPerCycle * speed)));
   const sunlitCycles = Math.round(cycles * (sunlitLen / (len || 1)));
   return { from, to, ctrl, pts, sling, slingDisc, len, fuel, noSling, cycles, sunlitCycles, target };
+}
+
+// Sail Scorch stacks and heavy refits make every jump burn more fuel.
+export function jumpFuelMult(state) {
+  return (1 + RULES.scorch * (state.scorch || 0)) * (1 + (state.trade ? state.trade('jumpFuel') : 0));
 }
 
 export function routePoint(route, t) {
@@ -136,7 +143,7 @@ export function flareSchedule(seed, epoch) {
     flares.push({ cycle: c, super: false });
     c += rng.int(4, 6);
   }
-  const sup = rng.int(22, 26);
+  const sup = rng.int(Math.round(epoch * 0.6), Math.round(epoch * 0.7));
   const near = flares.reduce((a, f) => (Math.abs(f.cycle - sup) < Math.abs(a.cycle - sup) ? f : a), flares[0]);
   near.super = true;
   return flares;

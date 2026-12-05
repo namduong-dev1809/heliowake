@@ -26,7 +26,7 @@ export function pickButton(buttons, p) {
   return buttons.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) || null;
 }
 
-const KEYS = { j: 'jump', enter: 'jump', ' ': 'jump', s: 'scan', r: 'rove', b: 'beacon', k: 'skim', u: 'side', w: 'wait', tab: 'codex', l: 'chronicle', escape: 'back', n: 'new' };
+const KEYS = { j: 'jump', enter: 'jump', ' ': 'jump', s: 'scan', r: 'rove', b: 'beacon', k: 'skim', u: 'side', w: 'wait', tab: 'codex', f: 'field', l: 'chronicle', escape: 'back', n: 'new', 1: 'pick1', 2: 'pick2', 3: 'pick3' };
 
 export function bindInput(canvas, handlers) {
   window.addEventListener('keydown', (ev) => {

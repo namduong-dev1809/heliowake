@@ -1,9 +1,10 @@
-// Builds one seeded sector: Haven Spire plus 16 worlds in three bands around the western star.
+// Builds one seeded sector: Haven Spire, the Cairn Dock forward outpost and 16 worlds in three bands
+// around the western star.
 
 import { BANDS, EPOCH_CYCLES, STAR, WORLD } from './config.js';
 import { makeRng } from './random.js';
 
-// The 14 specimens of the codex: 8 found by sunlit survey, 6 only in eclipse shadow.
+// The 16 specimens of the codex: 9 found by sunlit survey, 7 only in eclipse shadow.
 export const SPECIMENS = [
   { id: 'basalt', name: 'Basalt Glass', sun: true, hue: '#D9784A' },
   { id: 'lichen', name: 'Ember Lichen', sun: true, hue: '#E8A03A' },
@@ -13,12 +14,14 @@ export const SPECIMENS = [
   { id: 'ringice', name: 'Ring Ice', sun: true, hue: '#9FD3E0' },
   { id: 'logbook', name: 'Ark Logbook', sun: true, hue: '#C9A46A' },
   { id: 'hum', name: 'Monolith Hum', sun: true, hue: '#B9A7F0' },
+  { id: 'ironbloom', name: 'Iron Bloom', sun: true, hue: '#C46A5A' },
   { id: 'gloam', name: 'Gloam Spore', sun: false, hue: '#4EF2D2' },
   { id: 'moss', name: 'Umbra Moss', sun: false, hue: '#3BD6A8' },
   { id: 'kelp', name: 'Night Kelp', sun: false, hue: '#5BC8F5' },
   { id: 'coral', name: 'Shade Coral', sun: false, hue: '#8CF0E0' },
   { id: 'jelly', name: 'Dusk Jelly', sun: false, hue: '#7FE7FF' },
   { id: 'fern', name: 'Veil Fern', sun: false, hue: '#46E0B0' },
+  { id: 'lantern', name: 'Rime Lantern', sun: false, hue: '#9BF6FF' },
 ];
 
 const NAMES = [
@@ -27,8 +30,11 @@ const NAMES = [
   ['Gallow Ice', 'Hollowmark', 'Nadir Glass'],
 ];
 
-const SUN_BY_KIND = { ember: ['basalt', 'lichen'], rocky: ['basalt', 'salt', 'amber'], ice: ['pearl', 'salt'], giant: ['ringice', 'amber'], ark: ['logbook'], monolith: ['hum'] };
-const SPORES = ['gloam', 'moss', 'kelp', 'coral', 'jelly', 'fern'];
+const SUN_BY_KIND = { ember: ['basalt', 'lichen', 'ironbloom'], rocky: ['basalt', 'salt', 'amber', 'ironbloom'], ice: ['pearl', 'salt'], giant: ['ringice', 'amber'], ark: ['logbook'], monolith: ['hum'] };
+const SPORES = ['gloam', 'moss', 'kelp', 'coral', 'jelly', 'fern', 'lantern'];
+
+// Haven Spire and the Cairn Dock outpost: refit docks that refuel and clear sail scorch.
+export const isDock = (w) => w.kind === 'haven' || w.kind === 'outpost';
 
 export const OMEGA_K = 0.006;
 
@@ -73,33 +79,38 @@ export function generateSector(seed) {
 
   const plan = [
     ['ember', 'ember', 'rocky', 'rocky', 'ice'],
-    ['giant', 'ark', 'rocky', 'ice', 'rocky', 'ember'],
+    ['outpost', 'giant', 'ark', 'rocky', 'ice', 'rocky', 'ember'],
     ['giant', 'monolith', 'ice', 'rocky', 'ice'],
   ];
-  const sporeSlots = [1, 3, 2];
+  const sporeSlots = [2, 3, 2];
+  const sunUsed = {};
   const names = NAMES.map((n) => rng.shuffle(n.slice()));
   let id = 1;
   plan.forEach((kinds, band) => {
     const B = BANDS[band];
     kinds.forEach((kind, i) => {
-      const radius = kind === 'giant' ? rng.range(32, 36) : kind === 'ark' ? 13 : kind === 'monolith' ? 12 : rng.range(15, 21);
+      const radius = kind === 'giant' ? rng.range(32, 36) : kind === 'ark' ? 13 : kind === 'monolith' ? 12 : kind === 'outpost' ? 14 : rng.range(15, 21);
       let name;
       if (kind === 'giant') name = band === 1 ? 'Vesper Ring' : 'Tallow Giant';
       else if (kind === 'ark') name = 'Wren Ark';
       else if (kind === 'monolith') name = 'Quiet Spindle';
+      else if (kind === 'outpost') name = 'Cairn Dock';
       else name = names[band].pop() || `Drift ${id}`;
       const w = {
         id: id++, name, kind, band, radius,
         r: B.rMin + (B.rMax - B.rMin) * ((i + rng.range(0.15, 0.85)) / kinds.length),
-        sun: rng.pick(SUN_BY_KIND[kind]),
+        sun: kind === 'outpost' ? null : rng.pick(SUN_BY_KIND[kind]),
         spore: null,
-        site: kind !== 'giant' && kind !== 'monolith',
+        site: !['giant', 'monolith', 'outpost'].includes(kind),
         ring: kind === 'giant',
         gravR: kind === 'giant' ? radius * 3.1 : 0,
         hidden: kind === 'monolith',
         tilt: rng.range(-0.5, 0.5),
         hueShift: rng.range(-1, 1),
       };
+      // spread the sunlit finds: take the least-used candidate when the pick repeats one
+      if (w.sun && sunUsed[w.sun]) w.sun = SUN_BY_KIND[kind].reduce((a, b) => ((sunUsed[b] || 0) < (sunUsed[a] || 0) ? b : a), w.sun);
+      if (w.sun) sunUsed[w.sun] = (sunUsed[w.sun] || 0) + 1;
       place(w);
     });
   });
@@ -113,7 +124,7 @@ export function generateSector(seed) {
 
   // State fields every world carries.
   for (const w of worlds) {
-    Object.assign(w, { scanned: false, sporeScanned: false, roved: false, relay: w.kind === 'haven', visited: w.kind === 'haven' });
+    Object.assign(w, { scanned: false, sporeScanned: false, roved: false, relay: isDock(w), visited: w.kind === 'haven', resupplied: false });
   }
   return { seed, worlds, haven };
 }

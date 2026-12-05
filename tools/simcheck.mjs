@@ -1,4 +1,5 @@
-// Headless exploit check: the honest captain must beat the obvious cheats by >= 25% on 10 seeds.
+// Headless exploit check on 10 seeds: the honest captain must visit >= 10 worlds, log >= 9 specimens
+// and beat the obvious cheats (sun_rusher x1.50, umbra_camper x2.0, idler x6.0).
 //   umbra_camper: never leaves the shadows (spores only, never takes a flare)
 //   sun_rusher:   ignores every flare warning and keeps scanning in sunlight
 //   idler:        sits at Haven for the whole epoch
@@ -27,16 +28,21 @@ for (const [name, run] of Object.entries(policies)) {
     const s = E.newVoyage(seed);
     run(s);
     const c = chronicle(s);
-    return { score: c.score, grade: c.grade, end: s.endReason, hull: s.ship.hull, relays: c.breakdown.relays, found: s.found.length, taken: s.stats.flaresTaken };
+    const worlds = new Set(s.routeNodes.filter((id) => s.worlds[id].kind !== 'haven')).size;
+    return { score: c.score, grade: c.grade, end: s.endReason, hull: s.ship.hull, relays: c.breakdown.relays, found: s.found.length, taken: s.stats.flaresTaken, worlds };
   });
-  tot[name] = scores.reduce((a, r) => a + r.score, 0) / seeds.length;
+  const mean = (k) => scores.reduce((a, r) => a + r[k], 0) / seeds.length;
+  tot[name] = mean('score');
+  if (name === 'honest') { tot.worlds = mean('worlds'); tot.found = mean('found'); }
   console.log(name.padEnd(13), 'mean', tot[name].toFixed(1), '|', scores.map((r) => `${r.score}${r.grade}${r.end === 'LOST' ? '!' : ''}`).join(' '));
-  if (name === 'honest' || name === 'sun_rusher') console.log('   ', scores.map((r) => `h${r.hull}/r${r.relays}/f${r.found}/x${r.taken}`).join(' '));
+  if (name === 'honest' || name === 'sun_rusher') console.log('   ', scores.map((r) => `h${r.hull}/r${r.relays}/f${r.found}/w${r.worlds}/x${r.taken}`).join(' '));
 }
-let ok = true;
-for (const k of ['umbra_camper', 'sun_rusher', 'idler']) {
+let ok = tot.worlds >= 10 && tot.found >= 9;
+console.log(`honest worlds ${tot.worlds.toFixed(1)} (>= 10), specimens ${tot.found.toFixed(1)} (>= 9) ${ok ? 'PASS' : 'FAIL'}`);
+const bars = { umbra_camper: 2.0, sun_rusher: 1.5, idler: 6.0 };
+for (const k of Object.keys(bars)) {
   const ratio = tot.honest / Math.max(1, tot[k]);
-  const pass = ratio >= 1.25;
+  const pass = ratio >= bars[k];
   ok &&= pass;
   console.log(`honest / ${k} = ${ratio.toFixed(2)} ${pass ? 'PASS' : 'FAIL'}`);
 }

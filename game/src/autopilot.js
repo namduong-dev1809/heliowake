@@ -5,6 +5,8 @@
 import { RULES } from './config.js';
 import { REFITS, refitAvailable, sporeKnown } from './discoverySystem.js';
 import * as E from './worldEngine.js';
+import { isDock } from './sectorGen.js';
+import { jumpFuelMult, worldPos } from './solarPhysics.js';
 
 const REFIT_ORDER = ['umbral_plating', 'wide_sails', 'long_ear', 'grav_keel', 'faraday_vault', 'spore_lens', 'rover_drill', 'cold_tanks', 'ion_plume', 'deep_array', 'tacking_vanes', 'ablative_skin'];
 
@@ -12,7 +14,9 @@ export function worldValue(s, w) {
   const m = RULES.bandMult[w.band];
   let v = 0;
   if (w.kind === 'monolith' && !w.hidden && !w.scanned) v += RULES.monolithData;
-  else if (!w.scanned && w.kind !== 'haven') v += RULES.scanData * m;
+  else if (!w.scanned && !isDock(w)) v += RULES.scanData * m;
+  if (w.kind === 'ark' && !w.scanned) v += 30; // the ark log reveals the spindle
+  if (!w.visited && !isDock(w)) v += 8;
   if (w.site && !w.roved) v += RULES.roveData * m + 6;
   if (w.spore && !w.sporeScanned) v += RULES.sporeData * m * (w.scanned ? 1 : 0.5);
   return v;
@@ -34,17 +38,20 @@ export function honestStep(s, opts = {}) {
   }
   if (heedFlares && warned) {
     if (sh.side === 'sun') E.toggleSide(s);
-    if (w.site && w.scanned && !w.roved && sh.pwr >= RULES.roveCost) return E.rove(s).ok ? 'rove' : 'wait';
+    if (!E.roveBlock(s)) return E.rove(s).ok ? 'rove' : 'wait';
     if (sporeKnown(s, w) && !w.sporeScanned && sh.pwr >= RULES.sporeCost) return E.scan(s).ok ? 'spore' : 'wait';
     if (!w.relay && w.scanned && sh.pwr >= E.beaconCost(s) && sh.cargo >= 25) return E.placeBeacon(s).ok ? 'beacon' : 'wait';
+    // a short hop that docks in the next world's umbra before the flare lands is safe
+    if (sh.side === 'umbra') { const j = goNext(s, useSun, warned.cycle - s.cycle); if (j) return j; }
     E.wait(s);
     return 'shelter';
   }
-  if (useSun && !w.scanned && w.kind !== 'haven' && sh.pwr >= RULES.scanCost) {
+  if (useSun && !w.scanned && !isDock(w) && sh.pwr >= E.scanCost(s)) {
     if (sh.side !== 'sun') E.toggleSide(s);
     if (E.scan(s).ok) return 'scan';
   }
-  if (w.site && w.scanned && !w.roved && sh.pwr >= RULES.roveCost) { if (E.rove(s).ok) return 'rove'; }
+  // overdrill only with hull to spare and no flare on the way
+  if (!E.roveBlock(s)) { if (E.rove(s, sh.hull >= E.hullMax(s) - 1 && !warned && w.band >= 1).ok) return 'rove'; }
   if (w.spore && (w.scanned || !useSun) && !w.sporeScanned && sh.pwr >= RULES.sporeCost) {
     if (sh.side !== 'umbra') E.toggleSide(s);
     if (E.scan(s).ok) return 'spore';
@@ -54,35 +61,49 @@ export function honestStep(s, opts = {}) {
     if (E.placeBeacon(s).ok) return 'beacon';
   }
   if (w.kind === 'giant' && sh.fuel < E.fuelMax(s) * 0.6) { E.skim(s); return 'skim'; }
-  if (sh.pwr < RULES.scanCost + 2 && useSun) {
+  if (sh.pwr < E.scanCost(s) + 2 && useSun) {
     if (sh.side !== 'sun') E.toggleSide(s);
     E.wait(s);
     return 'charge';
   }
 
-  // Choose where to go next.
+  return goNext(s, useSun, Infinity) || (E.wait(s), 'wait');
+}
+
+// Rough fuel to reach the nearest fuel source (giant skim or dock) from world t, headwind included.
+function fuelHome(s, t) {
+  const p = worldPos(t, s.cycle);
+  let best = Infinity;
+  for (const o of s.worlds) {
+    if (o.id === t.id || o.hidden || !(isDock(o) || o.kind === 'giant')) continue;
+    const q = worldPos(o, s.cycle);
+    best = Math.min(best, Math.hypot(q.x - p.x, q.y - p.y));
+  }
+  return best * RULES.fuelPerPx * RULES.headwind * jumpFuelMult(s);
+}
+
+// Pick and fly the best-value jump that lands within maxCycles; null if none is worth it.
+function goNext(s, useSun, maxCycles) {
+  const w = E.here(s), sh = s.ship, left = s.epoch - s.cycle;
   let best = null, bestScore = -Infinity;
   for (const t of s.worlds) {
     if (t.id === w.id || t.hidden) continue;
     const r = E.previewJump(s, t.id);
     if (!r || r.fuel > sh.fuel) continue;
-    if (r.cycles >= left) continue;
+    if (r.cycles >= left || r.cycles > maxCycles) continue;
     const after = sh.fuel - r.fuel;
-    const reserve = t.relay || t.kind === 'giant' ? 0 : 12;
-    if (after < reserve && t.kind !== 'haven') continue;
+    if (after < 6 + fuelHome(s, t) && !isDock(t) && t.kind !== 'giant') continue;
     let v = useSun ? worldValue(s, t) : (t.spore && !t.sporeScanned ? RULES.sporeData * RULES.bandMult[t.band] : 0);
     if (t.relay && sh.cargo > 0) v += sh.cargo * (left < 8 ? 1.2 : 0.5);
     if (t.kind === 'giant' && sh.fuel < 30) v += 25;
     if (t.kind === 'haven' && (sh.fuel < 22 || sh.hull <= 4)) v += 40;
+    if (t.kind === 'outpost' && !t.resupplied && sh.fuel < E.fuelMax(s) - 20) v += 35;
+    if (isDock(t) && s.scorch) v += 12 * s.scorch;
     const sc = v / (r.fuel + r.cycles * 5 + 4);
     if (sc > bestScore) { bestScore = sc; best = t; }
   }
-  if (best && bestScore > 0.05) {
-    const res = E.jump(s, best.id);
-    if (res.ok) return 'jump';
-  }
-  E.wait(s);
-  return 'wait';
+  if (best && bestScore > 0.05 && E.jump(s, best.id).ok) return 'jump';
+  return null;
 }
 
 export function runHonest(s, maxSteps = 400, opts) {
