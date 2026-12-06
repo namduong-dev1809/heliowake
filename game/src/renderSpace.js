@@ -2,7 +2,7 @@
 // flare wavefronts, relay tethers, worlds, the slingshot route preview with its delta math,
 // and the schooner itself.
 
-import { CARD, FONT, MONO, PAL, RULES, SERIF, STAR, WORLD } from './config.js';
+import { CARD, FONT, MONO, PAL, RULES, SERIF, STAR, VIEW, WORLD } from './config.js';
 import { anchorPos, inUmbra, routePoint, sunDir, umbraCone, worldPos } from './solarPhysics.js';
 import { drawArk, drawCrewPortrait, drawHaven, drawMonolith, drawRing, drawRoverVista, drawShip } from './surfaceSprites.js';
 import { flareHullDamage, here, previewJump, roveYield, warnedFlare, nextFlare } from './worldEngine.js';
@@ -427,12 +427,12 @@ function placeCallout(s, r, a, w, h) {
 }
 
 // The inline flare dilemma card in the map's bottom-left clear zone, with its two pick pills.
-export const DILEMMA = { x: 14, y: WORLD.y + WORLD.h - 120, w: 460, h: 106 };
+export const DILEMMA = { x: 14, y: WORLD.y + WORLD.h - 120, w: 486, h: 106 };
 // The card takes the bottom slot (left, middle or right) that hides the fewest worlds and labels.
 export function dilemmaRect(s) {
   if (s._dil && s._dil.cycle === s.cycle && s._dil.at === s.ship.at) return s._dil.r;
   let best = null, bc = Infinity;
-  for (const x of [14, 276, 538]) {
+  for (const x of [14, 260, 512]) {
     const r = { x, y: DILEMMA.y, w: DILEMMA.w, h: DILEMMA.h };
     let cost = x * 0.01;
     for (const o of s.worlds) {
@@ -451,8 +451,8 @@ export function dilemmaRect(s) {
 export function dilemmaPills(s) {
   const { x, y } = dilemmaRect(s);
   return [
-    { id: 'dive', key: '1', x: x + 66, y: y + 66, w: 150, h: 28 },
-    { id: 'burn', key: '2', x: x + 222, y: y + 66, w: 226, h: 28 },
+    { id: 'dive', key: '1', x: x + 66, y: y + 66, w: 152, h: 28 },
+    { id: 'burn', key: '2', x: x + 224, y: y + 66, w: 252, h: 28 },
   ];
 }
 
@@ -471,7 +471,12 @@ function drawDilemma(g, s, t) {
   g.font = `italic 15px ${SERIF}`; g.fillStyle = PAL.ink;
   g.fillText(`"${k > 1 ? 'Two cycles' : 'One cycle'} out. ${wname}'s shadow, or burn through?"`, x + 66, y + 46, w - 78);
   const hull = flareHullDamage(s, f);
-  const labels = { dive: '[1] DIVE UMBRA (0 DMG)', burn: `[2] BURN THROUGH (-${hull} HULL · +${RULES.sunCharge} PWR)` };
+  const pwrPct = Math.round(RULES.flarePwrLoss * 100);
+  const holdLoss = Math.round(s.ship.cargo * (s.has('faraday_vault') ? RULES.flareScramble / 3 : RULES.flareScramble));
+  const labels = {
+    dive: '[1] DIVE UMBRA (0 DMG)',
+    burn: `[2] BURN THROUGH (-${hull} HULL · -${pwrPct}% PWR${holdLoss > 0 ? ` · -${holdLoss} HOLD` : ''})`,
+  };
   for (const p of dilemmaPills(s)) {
     const on = (p.id === 'dive') === (s.ship.side === 'umbra');
     const col = p.id === 'dive' ? PAL.teal : PAL.flare;
@@ -512,12 +517,12 @@ function drawRadar(g, s, x, y, w, h, t) {
 }
 
 // The surface ops stage opened by [R] ROVE: full vista, radar inset and the [1]/[2] risk box.
-export const STAGE = { x: 14, y: WORLD.y + 12, w: 820, h: 470 };
+export const STAGE = { x: 14, y: WORLD.y + 10, w: WORLD.w - 28, h: VIEW.h - WORLD.y - 22 };
 export function roverPills() {
-  const { x, y, w, h } = STAGE;
+  const { x, y, h } = STAGE;
   return [
-    { id: 'bank', key: '1', x: x + 76, y: y + h - 50, w: 330, h: 30 },
-    { id: 'deep', key: '2', x: x + 414, y: y + h - 50, w: 330, h: 30 },
+    { id: 'bank', key: '1', x: x + 88, y: y + h - 54, w: 422, h: 40 },
+    { id: 'deep', key: '2', x: x + 526, y: y + h - 54, w: 422, h: 40 },
   ];
 }
 
@@ -527,45 +532,46 @@ function drawRoverStage(g, s, view, t) {
   const { x, y, w, h } = STAGE;
   card(g, x, y, w, h);
   const res = st.result;
-  drawRoverVista(g, x + 2, y + 32, w - 4, h - 32 - 120, wld, t, { deep: res ? res.deep : false });
+  const boxH = 142;
+  drawRoverVista(g, x + 2, y + 34, w - 4, h - 34 - boxH, wld, t, { deep: res ? res.deep : false });
   g.textAlign = 'left'; g.textBaseline = 'middle';
-  g.font = `bold 17px ${SERIF}`; g.fillStyle = PAL.ink;
-  g.fillText(`SURFACE OPS · ${wld.name.toUpperCase()} · ${wld.kind === 'ark' ? 'SALVAGE BAY' : 'CANYON SEAM'}`, x + 14, y + 17);
-  g.font = `bold 11px ${MONO}`; g.fillStyle = PAL.brass; g.textAlign = 'right';
-  g.fillText(`C${s.cycle} · ${s.ship.side === 'umbra' ? 'UMBRA SIDE' : 'SUN SIDE'} · [ESC] ORBIT`, x + w - 14, y + 17);
-  drawRadar(g, s, x + w - 236, y + 44, 220, 145, t);
+  g.font = `bold 19px ${SERIF}`; g.fillStyle = PAL.ink;
+  g.fillText(`SURFACE OPS · ${wld.name.toUpperCase()} · ${wld.kind === 'ark' ? 'SALVAGE BAY' : 'CANYON SEAM'}`, x + 16, y + 18);
+  g.font = `bold 12px ${MONO}`; g.fillStyle = PAL.brass; g.textAlign = 'right';
+  g.fillText(`C${s.cycle} · ${s.ship.side === 'umbra' ? 'UMBRA SIDE' : 'SUN SIDE'} · [ESC] ORBIT`, x + w - 16, y + 18);
+  drawRadar(g, s, x + w - 238, y + 46, 222, 148, t);
   // the geologist's risk/reward box
-  const by = y + h - 118;
-  g.fillStyle = CARD.recess; g.fillRect(x + 2, by, w - 4, 116);
+  const by = y + h - boxH;
+  g.fillStyle = CARD.recess; g.fillRect(x + 2, by, w - 4, boxH - 2);
   g.strokeStyle = CARD.ink; g.lineWidth = 2; g.beginPath(); g.moveTo(x + 2, by); g.lineTo(x + w - 2, by); g.stroke();
-  drawCrewPortrait(g, x + 14, by + 12, 52, 'geologist', t);
+  drawCrewPortrait(g, x + 14, by + 16, 62, 'geologist', t);
   g.textAlign = 'left';
   if (res) {
-    g.font = `italic 16px ${SERIF}`; g.fillStyle = PAL.ink;
-    g.fillText(res.deep ? '"Seam is open. Hull took the kick, but look at that core."' : '"Core is banked and we are back in shade. Clean work."', x + 78, by + 26);
-    g.font = `bold 15px ${MONO}`; g.fillStyle = res.deep ? PAL.flare : PAL.teal;
-    g.fillText(`${res.deep ? 'SEAM OVERDRILLED' : 'CORE BANKED'}: +${res.parts} PARTS +${res.data} DATA${res.deep ? ` · -${res.hull} HULL` : ' · 0 DMG'}`, x + 78, by + 58);
-    g.font = `bold 11px ${FONT}`; g.fillStyle = PAL.inkSoft;
-    g.fillText('CLICK, [ESC] OR ANY ORDER TO RETURN TO ORBIT', x + 78, by + 88);
+    g.font = `italic 19px ${SERIF}`; g.fillStyle = PAL.ink;
+    g.fillText(res.deep ? '"Seam is open. Hull took the kick, but look at that core."' : '"Core is banked and we are back in shade. Clean work."', x + 88, by + 30);
+    g.font = `bold 16px ${MONO}`; g.fillStyle = res.deep ? PAL.flare : PAL.teal;
+    g.fillText(`${res.deep ? 'SEAM OVERDRILLED' : 'CORE BANKED'}: +${res.parts} PARTS +${res.data} DATA${res.deep ? ` · -${res.hull} HULL` : ' · 0 DMG'}`, x + 88, by + 68);
+    g.font = `bold 12px ${FONT}`; g.fillStyle = PAL.inkSoft;
+    g.fillText('CLICK, [ESC] OR ANY ORDER TO RETURN TO ORBIT', x + 88, by + 104);
     return;
   }
-  g.font = `italic 16px ${SERIF}`; g.fillStyle = PAL.ink;
-  g.fillText('"Vein is hot and the relic core sits right under it. Bank it, or push the drill?"', x + 78, by + 26);
+  g.font = `italic 19px ${SERIF}`; g.fillStyle = PAL.ink;
+  g.fillText('"Vein is hot and the relic core sits right under it. Bank it, or push the drill?"', x + 88, by + 28);
   const bank = roveYield(s, false), deep = roveYield(s, true);
   const labels = {
-    bank: `[1] BANK CORE & SHELTER (+${bank.parts} PARTS +${bank.data} DATA · 0 DMG)`,
-    deep: `[2] OVERDRILL SEAM (+${deep.parts} PARTS +${deep.data} DATA · -${deep.hull} HULL)`,
+    bank: `[1] BANK CORE (+${bank.parts} PARTS +${bank.data} DATA · 0 DMG)`,
+    deep: `[2] OVERDRILL (+${deep.parts} PARTS +${deep.data} DATA · -${deep.hull} HULL)`,
   };
   for (const p of roverPills()) {
     const col = p.id === 'bank' ? PAL.teal : PAL.flare;
-    g.fillStyle = CARD.ink; g.beginPath(); g.roundRect(p.x + 3, p.y + 3, p.w, p.h, 15); g.fill();
-    g.fillStyle = col; g.beginPath(); g.roundRect(p.x, p.y, p.w, p.h, 15); g.fill();
+    g.fillStyle = CARD.ink; g.beginPath(); g.roundRect(p.x + 3, p.y + 3, p.w, p.h, 18); g.fill();
+    g.fillStyle = col; g.beginPath(); g.roundRect(p.x, p.y, p.w, p.h, 18); g.fill();
     g.strokeStyle = CARD.ink; g.lineWidth = 2; g.stroke();
-    g.font = `bold 11px ${FONT}`; g.fillStyle = '#FFF7E6'; g.textAlign = 'center';
-    g.fillText(labels[p.id], p.x + p.w / 2, p.y + p.h / 2 + 1);
+    g.font = `bold 14px ${FONT}`; g.fillStyle = '#FFF7E6'; g.textAlign = 'center';
+    g.fillText(labels[p.id], p.x + p.w / 2, p.y + p.h / 2 + 1, p.w - 16);
   }
-  g.textAlign = 'left'; g.font = `bold 11px ${MONO}`; g.fillStyle = PAL.inkSoft;
-  g.fillText(`-${RULES.roveCost} PWR · 1 CYCLE · overdrill needs hull > ${RULES.deepHull}`, x + 78, by + 48);
+  g.textAlign = 'left'; g.font = `bold 13px ${MONO}`; g.fillStyle = PAL.inkSoft;
+  g.fillText(`-${RULES.roveCost} PWR · 1 CYCLE · overdrill needs hull > ${RULES.deepHull}`, x + 88, by + 58);
 }
 
 function drawShipNow(g, s, view, t) {
@@ -677,8 +683,8 @@ export function renderSpace(g, s, view, art) {
   drawShipNow(g, s, view, t);
   drawPops(g, view);
   drawDilemma(g, s, t);
-  if (view.roverStage) drawRoverStage(g, s, view, t);
   g.restore();
+  if (view.roverStage) drawRoverStage(g, s, view, t);
   return { route };
 }
 

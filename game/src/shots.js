@@ -25,7 +25,7 @@ export function runShot(name, ctx) {
   ctx.setScreen('play');
   view.t = 3.2;
   if (name === 'cover') {
-    playUntil(s, () => s.cycle >= 8 && E.warnedFlare(s) && E.warnedFlare(s).cycle - s.cycle === 2 && s.ship.at >= 0);
+    playUntil(s, () => s.cycle >= 8 && s.ship.banked >= 100 && s.ship.cargo >= 25 && E.warnedFlare(s) && E.warnedFlare(s).cycle - s.cycle === 2 && s.ship.at >= 0);
     s.ship.side = 'umbra';
     view.selected = bestSlingTarget(s);
     view.scanAnim = { age: 0.7, spore: false };

@@ -114,6 +114,38 @@ function yieldRows(s, w) {
   return rows;
 }
 
+function worldBriefRows(s, w) {
+  const m = RULES.bandMult[w.band], mult = streakMult(s);
+  const rows = [];
+  if (w.kind === 'haven') {
+    rows.push(['#1F7A6E', 'Haven Spire Relay', 'banks cargo · safe dock']);
+    rows.push(['#A8661E', 'Hull & Sail Repair', 'clears scorch · refit bay']);
+    return rows;
+  }
+  if (w.kind === 'outpost') {
+    rows.push(['#A8661E', 'Outpost Resupply', w.resupplied ? 'used ✓' : `+${RULES.outpostFuel} FUEL +1 HULL`]);
+    rows.push(['#1F7A6E', 'Relay + Refit Bay', 'banks cargo · clears scorch']);
+    return rows;
+  }
+  const scanVal = w.kind === 'monolith' ? RULES.monolithData : Math.round(RULES.scanData * m * (s.has('long_ear') ? 1.25 : 1) * mult);
+  if (w.sun) rows.push(['#A8661E', specimenById(w.sun).name, w.scanned ? 'FOUND ✓' : `+${scanVal} DATA`]);
+  if (w.spore) {
+    const spVal = Math.round(RULES.sporeData * m * (s.has('spore_lens') ? 1.5 : 1) * mult);
+    rows.push(['#1F7A6E', specimenById(w.spore).name, w.sporeScanned ? 'FOUND ✓' : `+${spVal} DATA`]);
+  }
+  if (w.kind === 'monolith') {
+    rows.push(['#2F6F96', 'Relay Anchor', w.relay ? 'LIT ✓' : `-${beaconCost(s)} PWR`]);
+    rows.push(['#B87A2B', 'Outer Maw Site', 'x5 DATA · Ark Log']);
+  } else if (w.site) {
+    const parts = (w.kind === 'ark' ? 3 : [1, 2, 3][w.band]) + (s.has('rover_drill') ? 1 : 0);
+    rows.push(['#6A4FA0', w.kind === 'ark' ? 'Ark Salvage' : 'Canyon Core', w.roved ? 'EXTRACTED ✓' : `+${parts} PARTS`]);
+  } else if (w.kind === 'giant') {
+    rows.push(['#2F6F96', 'Gravity Sling', '-45% jump fuel']);
+    rows.push(['#1F7A6E', 'Hydrogen Skim', `+${RULES.skimFuel + s.trade('skim')} FUEL / cyc`]);
+  }
+  return rows.slice(0, 3);
+}
+
 export function renderSidebar(g, s, view, art) {
   const X = WORLD.w, Y = WORLD.y, W = VIEW.w - WORLD.w, H = VIEW.h - WORLD.y;
   panel(g, X, Y, W, H);
@@ -154,29 +186,19 @@ export function renderSidebar(g, s, view, art) {
     }
   }
   y += 6;
-  const wf = warnedFlare(s);
-  const hw = s.ship.at >= 0 ? here(s) : w;
   const boxH = 118;
-  card(g, X + 12, y, W - 27, boxH, wf ? '#F7E4DC' : CARD.fill);
-  if (wf) {
-    const k = wf.cycle - s.cycle;
-    g.fillStyle = PAL.flare; g.fillRect(X + 14, y + 2, W - 31, 5);
-    text(g, `${wf.super ? 'SUPER-FLARE' : 'FLARE'} IN ${k} CYCLE${k > 1 ? 'S' : ''} · CHOOSE`, X + 22, y + 24, mono(11), PAL.flare);
-    text(g, `[1] DIVE into ${hw.name} umbra`, X + 22, y + 46, f(12), CARD.ink);
-    text(g, '0 DMG · spores / rove still open', X + 40, y + 62, f(11, false), PAL.teal);
-    text(g, '[2] BURN THROUGH sunlit', X + 22, y + 84, f(12), CARD.ink);
-    text(g, `-${flareHullDamage(s, wf)} HULL · -${Math.round(RULES.flarePwrLoss * 100)}% PWR · -${Math.round(s.ship.cargo * RULES.flareScramble)} hold`, X + 40, y + 100, f(11, false), PAL.flare);
-  } else {
-    text(g, "CAPTAIN'S CALL", X + 22, y + 22, mono(11), PAL.teal);
-    const lines = [];
-    if (s.ship.cargo > 0) lines.push(`${s.ship.cargo} DATA unbanked: reach a relay`);
-    if (s.scorch) lines.push(`Sails scorched +${s.scorch * 15}% fuel: dock to patch`);
-    if (s.ship.fuel < 22) lines.push('Fuel low: skim a giant, Cairn or Haven');
-    if (s.ship.pwr < 6) lines.push('PWR low: sail sun-side [U] to charge');
-    lines.push('Outer Maw pays x5 per find');
-    lines.push('Flares are telegraphed 2 cycles out');
-    lines.slice(0, 4).forEach((l, i) => text(g, `· ${l}`, X + 22, y + 44 + i * 19, f(11, false), CARD.ink));
-  }
+  card(g, X + 12, y, W - 27, boxH, CARD.fill);
+  g.fillStyle = PAL.teal; g.fillRect(X + 14, y + 2, W - 31, 4);
+  text(g, 'DISCOVERABLE SPECIMENS', X + 22, y + 22, mono(11), PAL.teal);
+  const brief = worldBriefRows(s, w);
+  brief.forEach(([col, label, reward], i) => {
+    const ry = y + 40 + i * 24;
+    g.fillStyle = CARD.recess;
+    g.fillRect(X + 18, ry - 11, W - 39, 20);
+    g.fillStyle = col; g.beginPath(); g.arc(X + 26, ry - 1, 3.5, 0, Math.PI * 2); g.fill();
+    text(g, label, X + 35, ry + 3, f(11), CARD.ink);
+    text(g, reward, X + W - 24, ry + 3, mono(10), reward.includes('✓') ? PAL.teal : col, 'right');
+  });
   y += boxH + 16;
   text(g, 'EXPEDITION LOG', X + 16, y + 4, mono(11), PAL.brass);
   g.fillStyle = CARD.ink; g.fillRect(X + 126, y, W - 142, 2);
@@ -481,27 +503,30 @@ const SPOTS = {
 };
 
 function blueprint(g, s, x, y, w, h) {
-  card(g, x, y, w, h, '#132E3C');
-  g.strokeStyle = 'rgba(89,227,240,0.12)'; g.lineWidth = 1;
+  card(g, x, y, w, h, '#102836');
+  g.strokeStyle = 'rgba(110,238,248,0.22)'; g.lineWidth = 1;
   for (let gx = x + 20; gx < x + w; gx += 20) { g.beginPath(); g.moveTo(gx, y + 2); g.lineTo(gx, y + h - 2); g.stroke(); }
   for (let gy = y + 20; gy < y + h; gy += 20) { g.beginPath(); g.moveTo(x + 2, gy); g.lineTo(x + w - 2, gy); g.stroke(); }
-  text(g, 'SHIP BLUEPRINT · HS-7 SOLAR SCHOONER', x + 14, y + 20, mono(11), '#9FE8F0');
-  text(g, `${s.refits.length}/12 FITTED`, x + w - 14, y + 20, mono(11), '#F2C14E', 'right');
+  text(g, 'SHIP BLUEPRINT · HS-7 SOLAR SCHOONER', x + 14, y + 20, mono(11), '#B8F6FF');
+  text(g, `${s.refits.length}/12 FITTED`, x + w - 14, y + 20, mono(11), '#FFD25A', 'right');
   const cx = x + w / 2, cy = y + h / 2 + 12;
   g.save();
   g.translate(cx, cy);
-  g.strokeStyle = '#9FE8F0'; g.lineWidth = 1.6;
+  g.shadowColor = '#59E3F0'; g.shadowBlur = 7;
+  g.strokeStyle = '#C4F8FF'; g.lineWidth = 2.6;
   // hull lens, nose up
   g.beginPath(); g.moveTo(0, -96); g.quadraticCurveTo(26, -20, 18, 88); g.lineTo(-18, 88); g.quadraticCurveTo(-26, -20, 0, -96); g.stroke();
   g.beginPath(); g.ellipse(0, -60, 7, 13, 0, 0, Math.PI * 2); g.stroke();
   // wings with ribs
   for (const sg of [-1, 1]) {
     g.beginPath(); g.moveTo(sg * 16, -40); g.bezierCurveTo(sg * 70, -60, sg * 130, -20, sg * 124, 40); g.quadraticCurveTo(sg * 70, 20, sg * 18, 30); g.stroke();
-    g.save(); g.strokeStyle = 'rgba(159,232,240,0.45)'; g.lineWidth = 1;
+    g.save(); g.shadowBlur = 0; g.strokeStyle = 'rgba(176,246,255,0.75)'; g.lineWidth = 1.5;
     for (let k = 1; k <= 5; k++) { g.beginPath(); g.moveTo(sg * 18, -30 + k * 10); g.lineTo(sg * (40 + k * 16), -48 + k * 16); g.stroke(); }
     g.restore();
   }
-  g.setLineDash([3, 4]);
+  g.shadowBlur = 0;
+  g.strokeStyle = 'rgba(242,193,78,0.65)'; g.lineWidth = 1.4;
+  g.setLineDash([4, 4]);
   g.beginPath(); g.moveTo(0, -110); g.lineTo(0, 110); g.stroke();
   g.setLineDash([]);
   g.restore();
@@ -512,13 +537,15 @@ function blueprint(g, s, x, y, w, h) {
     const px = cx + dx, py = cy + dy;
     const on = s.refits.includes(r.id);
     if (on) {
-      g.save(); g.shadowColor = BRANCH_LIT[r.branch]; g.shadowBlur = 12;
-      g.fillStyle = BRANCH_LIT[r.branch]; g.beginPath(); g.arc(px, py, 7, 0, Math.PI * 2); g.fill(); g.restore();
+      g.save(); g.shadowColor = BRANCH_LIT[r.branch]; g.shadowBlur = 14;
+      g.fillStyle = BRANCH_LIT[r.branch]; g.beginPath(); g.arc(px, py, 8, 0, Math.PI * 2); g.fill();
+      g.shadowBlur = 0; g.strokeStyle = '#FFF7E6'; g.lineWidth = 1.6; g.stroke();
+      g.restore();
     } else {
-      g.strokeStyle = draft.includes(r.id) ? '#F5EFE0' : 'rgba(159,232,240,0.35)';
-      g.lineWidth = draft.includes(r.id) ? 2 : 1;
+      g.strokeStyle = draft.includes(r.id) ? '#FFE08A' : 'rgba(176,246,255,0.48)';
+      g.lineWidth = draft.includes(r.id) ? 2.4 : 1.2;
       if (draft.includes(r.id)) g.setLineDash([3, 3]);
-      g.beginPath(); g.arc(px, py, 6, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      g.beginPath(); g.arc(px, py, 6.5, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
     }
   }
   // leader callouts for the fitted refits, stacked down both margins
@@ -527,18 +554,18 @@ function blueprint(g, s, x, y, w, h) {
     list.slice(0, 6).forEach((r, k) => {
       const ly = y + 52 + k * 44;
       const [dx, dy] = SPOTS[r.id];
-      g.strokeStyle = BRANCH_LIT[r.branch]; g.lineWidth = 1;
+      g.strokeStyle = BRANCH_LIT[r.branch]; g.lineWidth = 1.8;
       g.beginPath(); g.moveTo(cx + dx, cy + dy); g.lineTo(al === 'left' ? lx + 86 : lx - 86, ly + 4); g.lineTo(al === 'left' ? lx + 80 : lx - 80, ly + 4); g.stroke();
-      text(g, r.short, lx, ly, mono(10), BRANCH_LIT[r.branch], al);
-      text(g, r.text, lx, ly + 13, f(9, false), '#CFE8F0', al);
+      text(g, r.short, lx, ly, mono(11), BRANCH_LIT[r.branch], al);
+      text(g, r.text, lx, ly + 14, f(10, false), '#EAF8FC', al);
     });
   });
   const legend = [['SAILS', 0], ['HULL', 1], ['SENSORS', 2]];
   legend.forEach(([l, b], i) => {
     g.fillStyle = BRANCH_LIT[b]; g.beginPath(); g.arc(x + 20 + i * 90, y + h - 18, 5, 0, Math.PI * 2); g.fill();
-    text(g, l, x + 30 + i * 90, y + h - 14, mono(10), '#CFE8F0');
+    text(g, l, x + 30 + i * 90, y + h - 14, mono(10), '#EAF8FC');
   });
-  text(g, '◌ ON OFFER', x + w - 14, y + h - 14, mono(10), '#F5EFE0', 'right');
+  text(g, '◌ ON OFFER', x + w - 14, y + h - 14, mono(10), '#FFE08A', 'right');
 }
 
 function specimenToken(g, sp, x, y, r, got) {

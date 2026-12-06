@@ -181,10 +181,14 @@ function draw() {
   g.fillStyle = '#0B1220';
   g.fillRect(0, 0, canvas.width, canvas.height);
   g.setTransform(scale, 0, 0, scale, ox, oy);
+  if (view.roverStage) {
+    g.fillStyle = '#0E1A2B';
+    g.fillRect(0, WORLD.y + WORLD.h, WORLD.w, VIEW.h - (WORLD.y + WORLD.h));
+  }
   renderSpace(g, s, view, art);
   renderTopBar(g, s);
   renderSidebar(g, s, view, art);
-  renderDock(g, s, view);
+  if (!view.roverStage) renderDock(g, s, view);
   if (flashMsg) {
     g.font = 'bold 15px "Trebuchet MS", sans-serif';
     const w = g.measureText(flashMsg.msg).width + 30;
